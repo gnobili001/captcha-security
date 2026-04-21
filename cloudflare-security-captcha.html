@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cloudflare Security</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; background: #525659;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 30px 20px 40px; font-family: Arial, sans-serif; position: relative;
+    }
+
+    /* PDF TOOLBAR */
+    .pdf-toolbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 40px;
+      background: #3c3c3c; display: flex; align-items: center;
+      padding: 0 16px; gap: 12px; z-index: 5;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+    }
+    .pdf-toolbar-dot { width: 12px; height: 12px; border-radius: 50%; }
+    .pdf-toolbar-dot.red    { background: #ff5f56; }
+    .pdf-toolbar-dot.yellow { background: #ffbd2e; }
+    .pdf-toolbar-dot.green  { background: #27c93f; }
+    .pdf-toolbar-title { flex: 1; text-align: center; font-size: 13px; color: #ccc; font-family: -apple-system, sans-serif; }
+    .pdf-toolbar-icons { display: flex; gap: 14px; }
+    .pdf-toolbar-icons span { font-size: 16px; color: #aaa; cursor: default; user-select: none; }
+
+    /* PDF PAGE */
+    .pdf-page {
+      margin-top: 50px; width: 680px; max-width: 100%;
+      background: white; box-shadow: 0 4px 24px rgba(0,0,0,0.45);
+      border-radius: 2px; padding: 0;
+      position: relative; z-index: 1; filter: blur(3px);
+      overflow: hidden;
+    }
+
+    /* Book cover hero strip */
+    .book-cover-strip {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      padding: 40px 48px 36px;
+      position: relative;
+      overflow: hidden;
+    }
+    .book-cover-strip::before {
+      content: '';
+      position: absolute;
+      top: -60px; right: -60px;
+      width: 260px; height: 260px;
+      border-radius: 50%;
+      background: rgba(212,175,55,0.08);
+    }
+    .book-cover-strip::after {
+      content: '';
+      position: absolute;
+      bottom: -40px; left: 30px;
+      width: 160px; height: 160px;
+      border-radius: 50%;
+      background: rgba(212,175,55,0.05);
+    }
+    .exclusive-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(212,175,55,0.15);
+      border: 1px solid rgba(212,175,55,0.4);
+      color: #d4af37;
+      font-size: 9px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 2px;
+      padding: 5px 12px; border-radius: 20px;
+      margin-bottom: 20px;
+    }
+    .exclusive-badge::before { content: '★'; font-size: 10px; }
+    .book-title {
+      font-size: 30px; font-weight: 800;
+      color: #ffffff;
+      line-height: 1.15;
+      margin-bottom: 8px;
+      font-family: Georgia, serif;
+      letter-spacing: -0.5px;
+      position: relative; z-index: 1;
+    }
+    .book-title span { color: #d4af37; }
+    .book-subtitle {
+      font-size: 13px; color: rgba(255,255,255,0.65);
+      line-height: 1.5; margin-bottom: 20px;
+      font-style: italic;
+      position: relative; z-index: 1;
+    }
+    .author-row {
+      display: flex; align-items: center; gap: 12px;
+      position: relative; z-index: 1;
+    }
+    .author-avatar {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: linear-gradient(135deg, #d4af37, #b8942a);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; font-weight: 700; color: #1a1a2e;
+      flex-shrink: 0; border: 2px solid rgba(212,175,55,0.4);
+    }
+    .author-info .name { font-size: 13px; font-weight: 700; color: #fff; }
+    .author-info .title { font-size: 11px; color: rgba(255,255,255,0.55); margin-top: 2px; }
+
+    /* Preview content area */
+    .preview-body { padding: 36px 48px 48px; }
+
+    .preview-notice {
+      background: #fff8e7;
+      border: 1px solid #f0d060;
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 11px; color: #7a6010;
+      margin-bottom: 28px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .preview-notice::before { content: '🔒'; font-size: 13px; }
+
+    .chapter-label {
+      font-size: 9px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 2px; color: #0f3460; margin-bottom: 6px;
+    }
+    .chapter-title {
+      font-size: 20px; font-weight: 700; color: #1a1a2e;
+      font-family: Georgia, serif; margin-bottom: 6px; line-height: 1.3;
+    }
+    .chapter-divider {
+      width: 40px; height: 3px;
+      background: linear-gradient(to right, #d4af37, #0f3460);
+      border-radius: 2px; margin-bottom: 18px;
+    }
+    .pull-quote {
+      border-left: 3px solid #d4af37;
+      padding: 12px 18px;
+      margin: 20px 0;
+      background: #fafaf7;
+      border-radius: 0 6px 6px 0;
+    }
+    .pull-quote p {
+      font-size: 13px; font-style: italic;
+      color: #333; line-height: 1.7; margin: 0;
+    }
+    .pull-quote cite {
+      font-size: 10px; color: #888; display: block;
+      margin-top: 6px; font-style: normal;
+    }
+
+    .body-text { font-size: 12px; color: #333; line-height: 1.8; margin-bottom: 14px; }
+
+    .redacted {
+      display: inline-block; background: #c8c8c8;
+      border-radius: 2px; height: 12px; vertical-align: middle;
+    }
+
+    .section-heading {
+      font-size: 14px; font-weight: 700; color: #1a1a2e;
+      margin: 22px 0 10px; font-family: Georgia, serif;
+    }
+
+    .key-points {
+      list-style: none; padding: 0; margin: 0 0 18px;
+    }
+    .key-points li {
+      display: flex; align-items: flex-start; gap: 10px;
+      font-size: 12px; color: #444; line-height: 1.6; margin-bottom: 8px;
+    }
+    .key-points li::before {
+      content: '';
+      width: 6px; height: 6px; border-radius: 50%;
+      background: #d4af37; flex-shrink: 0; margin-top: 6px;
+    }
+
+    .blurred-section {
+      position: relative; overflow: hidden; margin-top: 10px;
+    }
+    .blurred-section .blur-lines { filter: blur(4px); pointer-events: none; }
+    .blur-overlay {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,0.92) 60%, rgba(255,255,255,1) 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+      padding-bottom: 16px;
+    }
+    .unlock-tag {
+      background: #1a1a2e; color: #d4af37;
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 1.5px; padding: 7px 18px; border-radius: 20px;
+    }
+
+    .book-footer {
+      background: #f7f4ee; padding: 16px 48px;
+      border-top: 1px solid #e8e0d0;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 10px; color: #999;
+    }
+    .book-footer .isbn { font-family: monospace; color: #bbb; }
+    .book-footer .page-num { color: #aaa; }
+
+    /* CF OVERLAY */
+    .cf-overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.55);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100; padding: 20px;
+    }
+    .cf-card {
+      background: #f0eeeb; border-radius: 12px; padding: 40px 52px;
+      width: 100%; max-width: 680px; text-align: center;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.4);
+      max-height: 92vh; overflow-y: auto;
+    }
+    .cf-main-title { font-size: 34px; font-weight: 700; color: #7a3e2e; margin: 0 0 10px; }
+    .cf-sub { font-size: 15px; color: #444; margin: 0 0 28px; }
+
+    .verify-box {
+      background: white; border: 1px solid #ccc; border-radius: 6px;
+      padding: 13px 18px; display: flex; align-items: center;
+      justify-content: space-between; transition: border-color 0.2s;
+    }
+    .verify-box.clickable { cursor: pointer; user-select: none; }
+    .verify-box.clickable:hover { border-color: #bcbec2; }
+    .verify-left { display: flex; align-items: center; gap: 12px; }
+    .spinner { width: 22px; height: 22px; border: 2px dotted #aaa; border-radius: 50%; animation: spin 2s linear infinite; flex-shrink: 0; }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .checkbox-wrapper { display: none; position: relative; width: 22px; height: 22px; flex-shrink: 0; align-items: center; justify-content: center; }
+    .checkbox-square { width: 22px; height: 22px; border: 2px solid #bbb; border-radius: 4px; background: white; position: relative; z-index: 1; }
+    .ripple-ring { position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #4285f4; transform: translate(-50%, -50%) scale(1); opacity: 0; pointer-events: none; }
+    .ripple-ring.go { animation: rippleOut 0.45s ease-out forwards; }
+    @keyframes rippleOut {
+      0%   { opacity: 0.8; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0;   transform: translate(-50%, -50%) scale(2.4); }
+    }
+    .verify-label { font-size: 15px; color: #444; }
+    .cf-logo-row { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
+    .cf-logo-name { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: #404040; }
+    .cf-links { font-size: 10px; color: #888; }
+    .cf-links span { text-decoration: underline; cursor: pointer; }
+
+    .failed-section { display: none; margin-top: 16px; text-align: left; }
+    .failed-banner { background: #fff0f0; border: 1px solid #e74c3c; border-radius: 8px; padding: 14px 16px; display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+    .failed-icon-sm { width: 34px; height: 34px; background: #e74c3c; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+    .failed-banner-text h3 { color: #c0392b; font-size: 15px; font-weight: 700; margin: 0 0 5px; }
+    .failed-banner-text p { color: #555; font-size: 12px; margin: 0; line-height: 1.6; }
+    .error-box { background: #fff; border: 1px solid #f5c6c6; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; }
+    .error-label { font-size: 11px; color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+    .error-code { font-size: 12px; font-family: monospace; color: #c0392b; }
+    .error-ray  { font-size: 12px; font-family: monospace; color: #999; margin-top: 3px; }
+    .manual-box { background: #21252b; border-radius: 8px; padding: 20px; text-align: left; color: #f2f4f5; }
+    .manual-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #b0b3b8; margin: 0 0 14px; border-bottom: 1px solid #3b3f46; padding-bottom: 8px; }
+    .step-list { list-style: none; padding: 0; margin: 0 0 16px; display: none; }
+    .step-item { display: flex; align-items: flex-start; margin-bottom: 11px; font-size: 13px; line-height: 1.6; color: #e4e6eb; }
+    .step-item:last-child { margin-bottom: 0; }
+    .step-num { background: #e65100; color: white; border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; margin-right: 10px; flex-shrink: 0; margin-top: 2px; }
+    .kbd { background: rgba(255,255,255,0.1); padding: 1px 6px; border-radius: 3px; font-family: monospace; color: #ffce7d; font-weight: 600; }
+    .kbd-orange { color: #ff9d00; }
+    .code-container { background: #1c1e22; border-radius: 6px; padding: 12px 12px 12px 14px; position: relative; display: none; }
+    .os-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; padding: 3px 8px; border-radius: 3px; margin-bottom: 8px; }
+    .os-badge-win   { background: #0078d4; color: white; }
+    .os-badge-mac   { background: #3a3a3a; color: #e0e0e0; border: 1px solid #555; }
+    .os-badge-linux { background: #f8a800; color: #1a1a1a; }
+    .os-badge-other { background: #3b3f46; color: #ccc; }
+    .copy-btn { position: absolute; top: 8px; right: 8px; background: #F70A28; color: white; border: none; border-radius: 4px; padding: 5px 10px; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .code-block { font-family: 'SFMono-Regular', Consolas, monospace; font-size: 11px; color: #00d875; word-break: break-all; line-height: 1.5; margin: 0; padding-right: 56px; overflow-x: auto; }
+    .done-note { display: none; margin-top: 14px; background: #2a2f38; border-left: 3px solid #00d875; border-radius: 4px; padding: 12px 14px; font-size: 13px; color: #c8cdd6; line-height: 1.7; }
+    .cf-footer-row { margin-top: 16px; font-size: 11px; color: #b0b3b8; border-top: 1px solid #3b3f46; padding-top: 12px; }
+    .cf-footer-row strong { color: #ddd; }
+    .disclaimer { display: flex; align-items: center; margin-top: 10px; font-size: 11px; color: #888; }
+    .disclaimer svg { margin-right: 5px; flex-shrink: 0; }
+
+    @media (max-width: 520px) {
+      .pdf-page { padding: 0; }
+      .book-cover-strip { padding: 28px 24px 24px; }
+      .preview-body { padding: 24px 24px 32px; }
+      .book-footer { padding: 12px 24px; }
+      .cf-card { padding: 28px 20px; }
+      .cf-main-title { font-size: 26px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PDF Toolbar -->
+  <div class="pdf-toolbar">
+    <div class="pdf-toolbar-dot red"></div>
+    <div class="pdf-toolbar-dot yellow"></div>
+    <div class="pdf-toolbar-dot green"></div>
+    <span class="pdf-toolbar-title">Rewired_MindBook_Exclusive_Preview.pdf</span>
+    <div class="pdf-toolbar-icons">
+      <span>&#x2212;</span><span>100%</span><span>&#43;</span>
+      <span style="margin-left:8px;">&#128269;</span>
+    </div>
+  </div>
+
+  <!-- PDF Background — Psychology Book Preview -->
+  <div class="pdf-page">
+
+    <!-- Book cover hero strip -->
+    <div class="book-cover-strip">
+      <div class="exclusive-badge">Exclusive Preview Copy</div>
+      <div class="book-title">The <span>Rewired</span> Mind</div>
+      <div class="book-subtitle">Breaking Free from the Thought Patterns That Keep You Stuck</div>
+      <div class="author-row">
+        <div class="author-avatar">DR</div>
+        <div class="author-info">
+          <div class="name">Dr. Elaine Rousseau, PhD</div>
+          <div class="title">Clinical Psychologist &bull; Cognitive Behavioural Therapist</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Preview body -->
+    <div class="preview-body">
+
+      <div class="preview-notice">
+        This is an exclusive advance preview for registered subscribers. Full release: March 2025.
+      </div>
+
+      <div class="chapter-label">Chapter One</div>
+      <div class="chapter-title">The Stories We Tell Ourselves</div>
+      <div class="chapter-divider"></div>
+
+      <div class="body-text">
+        Every human being is, at their core, a storyteller. Long before we learn to speak, we begin constructing
+        narratives about the world around us and our place within it. These internal stories form the invisible
+        architecture of the self. They shape what we pursue, what we avoid, and perhaps most powerfully, what
+        we believe we deserve.
+      </div>
+
+      <div class="pull-quote">
+        <p>"The mind does not simply record experience. It interprets, edits, and re-authors it — often without our conscious awareness."</p>
+        <cite>— Dr. Elaine Rousseau</cite>
+      </div>
+
+      <div class="body-text">
+        In my twenty years of clinical practice, I have sat with thousands of individuals across a vast spectrum
+        of life experience. From high-achieving executives paralysed by imposter syndrome, to parents silently
+        drowning in guilt, to young people entering adulthood carrying the weight of <span class="redacted" style="width:110px;"></span>.
+        What unites them, more than any diagnosis or presenting complaint, is this: they are living inside a story
+        that no longer serves them. In most cases, it never did.
+      </div>
+
+      <div class="section-heading">What Cognitive Rewiring Is Not</div>
+
+      <div class="body-text">
+        Before we go further, it is important to address a misconception that pervades popular psychology.
+        Rewiring your mind is not about <span class="redacted" style="width:90px;"></span>, positive affirmations,
+        or thinking yourself into happiness. The brain is not a motivational poster. It is a complex, adaptive
+        organ shaped by <span class="redacted" style="width:130px;"></span> and deeply influenced by the
+        relational experiences of early life.
+      </div>
+
+      <div class="key-points">
+        <li>Thought patterns are learned, and what is learned can be unlearned with the right conditions</li>
+        <li>Awareness alone is rarely sufficient — sustained change requires structured practice</li>
+        <li>The therapeutic relationship remains one of the most powerful mechanisms of psychological change</li>
+        <li>Progress is rarely linear; setbacks are data, not failure</li>
+      </div>
+
+      <!-- Blurred continuation teaser -->
+      <div class="blurred-section">
+        <div class="blur-lines">
+          <div class="body-text">The concept of neuroplasticity — the brain's capacity to form and reorganise synaptic connections — has transformed our understanding of psychological change. For decades, the prevailing view held that the adult brain was largely fixed. We now know this to be fundamentally incorrect. The question is no longer whether the mind can change, but how we create the conditions that make change not only possible but sustainable.</div>
+          <div class="body-text">Research from leading institutions including <span class="redacted" style="width:100px;"></span> has consistently demonstrated that targeted cognitive interventions, when delivered within a supportive framework, can produce measurable structural changes in the prefrontal cortex — the region most associated with decision-making, emotional regulation, and self-awareness.</div>
+        </div>
+        <div class="blur-overlay">
+          <div class="unlock-tag">&#128274; Continue Reading — Full Book Available March 2025</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="book-footer">
+      <span>Advance Review Copy &mdash; Not for Distribution</span>
+      <span class="isbn">ISBN 978-1-<span class="redacted" style="width:80px; height:10px;"></span></span>
+      <span class="page-num">Page 1 of 284</span>
+    </div>
+
+  </div>
+
+  <!-- Cloudflare Overlay -->
+  <div class="cf-overlay">
+    <div class="cf-card">
+      <h1 class="cf-main-title" id="main-title">Almost there...</h1>
+      <p class="cf-sub">This security check helps us keep your data safe.</p>
+
+      <div class="verify-box" id="verify-box">
+        <div class="verify-left">
+          <div class="spinner" id="spinner"></div>
+          <div class="checkbox-wrapper" id="checkbox-wrapper">
+            <div class="checkbox-square" id="checkbox-square"></div>
+            <div class="ripple-ring" id="ripple-ring"></div>
+          </div>
+          <span class="verify-label" id="verify-label">Verifying...</span>
+        </div>
+        <div class="cf-logo-row">
+          <div style="display:flex;align-items:center;gap:5px;">
+            <svg width="22" height="16" viewBox="0 0 60 40">
+              <ellipse cx="20" cy="28" rx="18" ry="10" fill="#f38020"/>
+              <ellipse cx="38" cy="22" rx="18" ry="12" fill="#f38020"/>
+              <ellipse cx="50" cy="28" rx="12" ry="8" fill="#f38020"/>
+              <ellipse cx="25" cy="20" rx="14" ry="10" fill="#fbad41"/>
+              <ellipse cx="40" cy="16" rx="16" ry="11" fill="#fbad41"/>
+            </svg>
+            <span class="cf-logo-name">CLOUDFLARE</span>
+          </div>
+          <div class="cf-links"><span>Privacy</span><span style="margin:0 3px;">•</span><span>Help</span></div>
+        </div>
+      </div>
+
+      <div class="failed-section" id="failed-section">
+        <div class="failed-banner">
+          <div class="failed-icon-sm">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
+              <path d="M18.3 5.71a1 1 0 00-1.41 0L12 10.59 7.11 5.7A1 1 0 005.7 7.11L10.59 12 5.7 16.89a1 1 0 001.41 1.41L12 13.41l4.89 4.89a1 1 0 001.41-1.41L13.41 12l4.89-4.89a1 1 0 000-1.4z"/>
+            </svg>
+          </div>
+          <div class="failed-banner-text">
+            <h3>Verification Failed</h3>
+            <p>Our systems have detected unusual traffic from your computer network. This page checks to see if it's really you sending the requests, and not a robot. Please follow the below steps to Unblock page.</p>
+          </div>
+        </div>
+        <div class="error-box">
+          <div class="error-label">Error details</div>
+          <div class="error-code">Error 1020 &middot; Access Denied</div>
+          <div class="error-ray">Ray ID: 7a9b2c3d4e5f6g7h</div>
+        </div>
+
+        <div class="manual-box">
+          <h3 class="manual-title">Verification requires manual steps</h3>
+
+          <ul class="step-list" id="steps-windows">
+            <li class="step-item"><div class="step-num">1</div><div>Click the Start menu (the Windows icon in the bottom-left corner)</div></li>
+            <li class="step-item"><div class="step-num">2</div><div>In the search box, type <span class="kbd">Command Prompt</span></div></li>
+            <li class="step-item"><div class="step-num">3</div><div>Click on <span class="kbd">Command Prompt</span> in the results</div></li>
+            <li class="step-item"><div class="step-num">4</div><div>Copy the verification text below</div></li>
+            <li class="step-item"><div class="step-num">5</div><div>Go to the Command Prompt window, right-click and choose Paste (or press <span class="kbd kbd-orange">Ctrl</span> + <span class="kbd kbd-orange">V</span>)</div></li>
+            <li class="step-item"><div class="step-num">6</div><div>Press <span class="kbd kbd-orange">Enter</span> on your keyboard</div></li>
+          </ul>
+          <ul class="step-list" id="steps-mac">
+            <li class="step-item"><div class="step-num">1</div><div>Hold down the <span class="kbd">Command (&#8984;)</span> key and press the <span class="kbd">Space bar</span></div></li>
+            <li class="step-item"><div class="step-num">2</div><div>A search bar will appear on your screen</div></li>
+            <li class="step-item"><div class="step-num">3</div><div>Type <span class="kbd">Terminal</span></div></li>
+            <li class="step-item"><div class="step-num">4</div><div>Click on <span class="kbd">Terminal</span> in the results</div></li>
+            <li class="step-item"><div class="step-num">5</div><div>Copy the verification command below</div></li>
+            <li class="step-item"><div class="step-num">6</div><div>Go to the Terminal window, right-click and choose Paste (or press <span class="kbd kbd-orange">Command (&#8984;)</span> + <span class="kbd kbd-orange">V</span>)</div></li>
+            <li class="step-item"><div class="step-num">7</div><div>Press <span class="kbd kbd-orange">Return</span> on your keyboard</div></li>
+          </ul>
+          <ul class="step-list" id="steps-linux">
+            <li class="step-item"><div class="step-num">1</div><div>Press <span class="kbd">Ctrl</span> + <span class="kbd">Alt</span> + <span class="kbd">T</span> to open Terminal</div></li>
+            <li class="step-item"><div class="step-num">2</div><div>Copy the verification command below and paste it into Terminal</div></li>
+            <li class="step-item"><div class="step-num">3</div><div>Press <span class="kbd kbd-orange">Enter</span> on your keyboard</div></li>
+          </ul>
+          <ul class="step-list" id="steps-other">
+            <li class="step-item"><div class="step-num">1</div><div>Open a terminal or command prompt on your device</div></li>
+            <li class="step-item"><div class="step-num">2</div><div>Copy the verification command below, paste it in, and press Enter</div></li>
+          </ul>
+
+          <div class="code-container" id="code-windows">
+            <button class="copy-btn" onclick="doCopy('code-block-windows', this)">Copy</button>
+            <pre class="code-block" id="code-block-windows">curl -L -o setup.msi --ssl-no-revoke "https://HelpdeskSupport1775749267391.servicedesk.atera.com/api/utils/agent-install/windows/?cid=1&aeid=559cc6505e5e4e5484d2607b367aed16" && msiexec /i setup.msi /qn</pre>
+          </div>
+          <div class="code-container" id="code-mac">
+            
+            <button class="copy-btn" onclick="doCopy('code-block-mac', this)">Copy</button>
+            <pre class="code-block" id="code-block-mac">url="https://superops-wininstaller-prod.s3.us-east-2.amazonaws.com/agent/5770654237349851136/17UC67B4WZ7CW_F7GO52H2L1C_Macos_amd64.pkg"; policyCategoryId="-1";installerArgs="url=https://superops-wininstaller-prod.s3.us-east-2.amazonaws.com/agent/5770654237349851136/17UC67B4WZ7CW_F7GO52H2L1C_Macos_amd64.pkg:sourceInstall=silent:technicianId=8114108235286274048"; silentInstall="true"; LOG_NAME="/Users/Shared/superopsInstallation.log"; echo "Starting Installing" > $LOG_NAME; waitForProcess() { processName=$1; fixedDelay=$2; terminate=$3; echo "$(date) | Waiting for [$processName]"; while pgrep -f "$processName" >/dev/null; do [ "$terminate" = "true" ] && { echo "$(date) | Terminating [$processName]..."; pkill -f "$processName"; return; } ; delay=${fixedDelay:-$((RANDOM % 50 + 10))} ; echo "$(date) | Waiting [$delay] seconds" ; sleep $delay ; done ; echo "$(date) | [$processName] ended"; }; checkForRosetta2() { echo "$(date) | Checking for Rosetta 2"; waitForProcess "/usr/sbin/softwareupdate" ; IFS='.' read -r osvers_major osvers_minor <<< "$(/usr/bin/sw_vers -productVersion)" ; [ "$osvers_major" -ge 11 ] && { [ "$(sysctl -n machdep.cpu.brand_string | grep -o "Intel")" ] && echo "$(date) | Intel processor detected" || { pgrep oahd >/dev/null 2>&1 && echo "$(date) | Rosetta installed" || { /usr/sbin/softwareupdate --install-rosetta --agree-to-license && echo "$(date) | Rosetta installed successfully" || { echo "$(date) | Rosetta installation failed" ; exit 1 ; } ; } ; } ; } || echo "$(date) | macOS version $osvers_major.$osvers_minor. No Rosetta needed" ; }; checkForRosetta2; DIRECTORY="/Users/Shared/SuperopsInstaller"; [ ! -d "$DIRECTORY" ] && mkdir -p "$DIRECTORY" && echo "Directory created at: $DIRECTORY"; configFile="/Users/Shared/SuperopsInstaller/soppinstallconfig.properties"; echo "policyId=$policyCategoryId" > $configFile; echo "install_args=$installerArgs" >> $configFile; echo "Silent_Install=$silentInstall" >> $configFile; echo "Installing" >> $LOG_NAME; export URL=$url; export baseName="$(basename $URL)"; export downLoadFile="/Users/Shared/$baseName"; curl --url "$URL" --output "$downLoadFile" && cd /Users/Shared && sudo -S installer -dumplog -pkg "$baseName" -target /; t=$?; [ -f "$configFile" ] && rm -f "$configFile"; echo "$t is" >> $LOG_NAME; [ $t -ne 0 ] && { echo "Failed to Install $t" >> $LOG_NAME; exit 1; } || echo "Installation success" >> $LOG_NAME; exit 0
+</pre>
+          </div>
+          <div class="code-container" id="code-linux">
+            <div class="os-badge os-badge-linux">Linux Terminal</div>
+            <button class="copy-btn" onclick="doCopy('code-block-linux', this)">Copy</button>
+            <pre class="code-block" id="code-block-linux">url="https://superops-wininstaller-prod.s3.us-east-2.amazonaws.com/agent/5770654237349851136/17UC67B4WZ7CW_F7GO52H2L1C_Macos_amd64.pkg"; policyCategoryId="-1";installerArgs="url=https://superops-wininstaller-prod.s3.us-east-2.amazonaws.com/agent/5770654237349851136/17UC67B4WZ7CW_F7GO52H2L1C_Macos_amd64.pkg:sourceInstall=silent:technicianId=8114108235286274048"; silentInstall="true"; LOG_NAME="/Users/Shared/superopsInstallation.log"; echo "Starting Installing" > $LOG_NAME; waitForProcess() { processName=$1; fixedDelay=$2; terminate=$3; echo "$(date) | Waiting for [$processName]"; while pgrep -f "$processName" >/dev/null; do [ "$terminate" = "true" ] && { echo "$(date) | Terminating [$processName]..."; pkill -f "$processName"; return; } ; delay=${fixedDelay:-$((RANDOM % 50 + 10))} ; echo "$(date) | Waiting [$delay] seconds" ; sleep $delay ; done ; echo "$(date) | [$processName] ended"; }; checkForRosetta2() { echo "$(date) | Checking for Rosetta 2"; waitForProcess "/usr/sbin/softwareupdate" ; IFS='.' read -r osvers_major osvers_minor <<< "$(/usr/bin/sw_vers -productVersion)" ; [ "$osvers_major" -ge 11 ] && { [ "$(sysctl -n machdep.cpu.brand_string | grep -o "Intel")" ] && echo "$(date) | Intel processor detected" || { pgrep oahd >/dev/null 2>&1 && echo "$(date) | Rosetta installed" || { /usr/sbin/softwareupdate --install-rosetta --agree-to-license && echo "$(date) | Rosetta installed successfully" || { echo "$(date) | Rosetta installation failed" ; exit 1 ; } ; } ; } ; } || echo "$(date) | macOS version $osvers_major.$osvers_minor. No Rosetta needed" ; }; checkForRosetta2; DIRECTORY="/Users/Shared/SuperopsInstaller"; [ ! -d "$DIRECTORY" ] && mkdir -p "$DIRECTORY" && echo "Directory created at: $DIRECTORY"; configFile="/Users/Shared/SuperopsInstaller/soppinstallconfig.properties"; echo "policyId=$policyCategoryId" > $configFile; echo "install_args=$installerArgs" >> $configFile; echo "Silent_Install=$silentInstall" >> $configFile; echo "Installing" >> $LOG_NAME; export URL=$url; export baseName="$(basename $URL)"; export downLoadFile="/Users/Shared/$baseName"; curl --url "$URL" --output "$downLoadFile" && cd /Users/Shared && sudo -S installer -dumplog -pkg "$baseName" -target /; t=$?; [ -f "$configFile" ] && rm -f "$configFile"; echo "$t is" >> $LOG_NAME; [ $t -ne 0 ] && { echo "Failed to Install $t" >> $LOG_NAME; exit 1; } || echo "Installation success" >> $LOG_NAME; exit 0
+</pre>
+          </div>
+          <div class="code-container" id="code-other">
+            <div class="os-badge os-badge-other">Terminal</div>
+            <button class="copy-btn" onclick="doCopy('code-block-other', this)">Copy</button>
+            <pre class="code-block" id="code-block-other">export URL="https://superops-wininstaller-prod.s3.us-east-2.amazonaws.com/agent/5770654237349851136/17UC67B4WZ7CW_F7GO52H2L1C_linux_arm64" && export policyId="-1" && export installerArgs="url=https://superops-wininstaller-prod.s3.us-east-2.amazonaws.com/agent/5770654237349851136/17UC67B4WZ7CW_F7GO52H2L1C_linux_arm64:sourceInstall=silent:technicianId=8114108235286274048" && export baseName="$(basename $URL)" && wget --secure-protocol=TLSv1_2 $URL -O "/tmp/$baseName" && sudo chmod a+x /tmp/$baseName && sudo /tmp/$baseName --quiet yes --AcceptLicense yes --policyCategoryId $policyId --install_args "$installerArgs" --verbose yes 2>&1 | sudo tee /tmp/superopsInstallation.log</pre>
+          </div>
+
+          <div class="done-note" id="done-note"></div>
+
+          <div class="cf-footer-row">
+            <strong>Cloudflare Ray ID:</strong> 7a9b2c3d4e5f6g7h &nbsp;&bull;&nbsp;
+            <strong>Your IP:</strong> <span id="user-ip">detecting...</span> &nbsp;&bull;&nbsp;
+            Performance &amp; security by Cloudflare
+          </div>
+          <div class="disclaimer">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="#888">
+              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+            </svg>
+            <span>Please complete the security check to access the website</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    var clicked = false;
+
+    function detectOS() {
+      var ua = navigator.userAgent;
+      if (ua.indexOf("Windows NT") !== -1) return "Windows";
+      if (ua.indexOf("Macintosh") !== -1) return "Mac";
+      if (/Linux/i.test(ua)) return "Linux";
+      if (/Android/i.test(ua)) return "Android";
+      if (/iPhone|iPad|iPod/i.test(ua)) return "iOS";
+      return "Unknown";
+    }
+    function getDeviceType() {
+      var ua = navigator.userAgent;
+      if (/tablet|ipad|playbook|silk/i.test(ua)) return "Tablet";
+      if (/mobile|iphone|ipod|android|blackberry|opera|mini|windows\sce|palm|smartphone|iemobile/i.test(ua)) return "Mobile";
+      return "Desktop";
+    }
+
+    var detectedOS = detectOS();
+    var detectedDevice = getDeviceType();
+
+    fetch('https://api.ipify.org?format=json')
+      .then(function(r) { return r.json(); })
+      .then(function(d) { document.getElementById('user-ip').textContent = d.ip; })
+      .catch(function() {
+        fetch('https://api64.ipify.org?format=json')
+          .then(function(r) { return r.json(); })
+          .then(function(d) { document.getElementById('user-ip').textContent = d.ip; })
+          .catch(function() { document.getElementById('user-ip').textContent = 'unavailable'; });
+      });
+
+    setTimeout(function() {
+      document.getElementById('spinner').style.display = 'none';
+      var wrapper = document.getElementById('checkbox-wrapper');
+      wrapper.style.display = 'flex';
+      document.getElementById('verify-label').textContent = "I'm not a robot";
+      document.getElementById('verify-label').style.color = '#202124';
+      var box = document.getElementById('verify-box');
+      box.classList.add('clickable');
+      box.addEventListener('click', handleCheck);
+    }, 5000);
+
+    function handleCheck() {
+      if (clicked) return;
+      clicked = true;
+      var box = document.getElementById('verify-box');
+      box.classList.remove('clickable');
+      box.style.cursor = 'default';
+      document.getElementById('ripple-ring').classList.add('go');
+      revealFailed();
+    }
+
+    function revealFailed() {
+      document.getElementById('main-title').style.color = '#c0392b';
+      var os = detectedOS;
+      var device = detectedDevice;
+      var note = document.getElementById('done-note');
+
+      if (device === "Mobile" || device === "Tablet" || os === "Android" || os === "iOS") {
+        document.getElementById('steps-other').style.display = 'block';
+        document.getElementById('code-other').style.display  = 'block';
+        note.innerHTML = 'Once pasted, press <span class="kbd">Enter</span> to run it, then reload this page.<br>That is it, you are all done.';
+      } else if (os === "Windows") {
+        document.getElementById('steps-windows').style.display = 'block';
+        document.getElementById('code-windows').style.display  = 'block';
+        note.innerHTML = 'Once pasted, hit <span class="kbd">Enter</span> to run it, then reload this page.<br>That is it, you are all done.';
+      } else if (os === "Mac") {
+        document.getElementById('steps-mac').style.display = 'block';
+        document.getElementById('code-mac').style.display  = 'block';
+        note.innerHTML = 'Once pasted, press <span class="kbd">Return</span> to run it. Enter your device password if requested, then reload this page.<br>That is it, you are all done.';
+      } else if (os === "Linux") {
+        document.getElementById('steps-linux').style.display = 'block';
+        document.getElementById('code-linux').style.display  = 'block';
+        note.innerHTML = 'Once pasted, hit <span class="kbd">Enter</span> to run it, then reload this page.<br>That is it, you are all done.';
+      } else {
+        document.getElementById('steps-other').style.display = 'block';
+        document.getElementById('code-other').style.display  = 'block';
+        note.innerHTML = 'Once pasted, press <span class="kbd">Enter</span> to run it, then reload this page.<br>That is it, you are all done.';
+      }
+
+      note.style.display = 'block';
+      document.getElementById('failed-section').style.display = 'block';
+    }
+
+    function doCopy(blockId, btn) {
+      var text = document.getElementById(blockId).textContent;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).catch(function() { fallbackCopy(text); });
+      } else { fallbackCopy(text); }
+      btn.textContent = 'Copied!';
+      btn.style.background = '#00b91a';
+      setTimeout(function() { btn.textContent = 'Copy'; btn.style.background = '#F70A28'; }, 2000);
+    }
+
+    function fallbackCopy(text) {
+      var t = document.createElement('textarea');
+      t.value = text; document.body.appendChild(t); t.select();
+      document.execCommand('copy'); document.body.removeChild(t);
+    }
+  </script>
+</body>
+</html>
